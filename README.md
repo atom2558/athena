@@ -121,7 +121,7 @@ Use Athena in Claude Desktop, Cursor, or Claude Code through MCP. The snippet be
 
 ```bash
 # Print Claude Code's setup from inside the repo you want to inspect
-athena init-mcp claude-code --allowed-root .
+athena init-mcp claude-code
 
 # Run a strict read-only, workspace-jailed MCP server (zero .athena/ disk writes)
 athena-mcp --toolsets git,graph,analysis,testing,evidence --read-only --allowed-root /path/to/workspace
