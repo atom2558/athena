@@ -86,7 +86,7 @@ You rename one function. Your `git diff` is two lines. Three files away, product
 ImportError: cannot import name 'get_price' from 'shop.pricing'
 ```
 
-**Athena** is a local-first MCP server and CLI guardrail for AI coding agents (Claude Code, Cursor, Claude Desktop, and VS Code). When an agent or teammate edits a function, Athena traces every broken caller across 14 languages, blocks test-weakening edits, verifies against your real compilers and tests, and rolls back bit-for-bit on any failure. Everything runs locally with zero cloud uploads and no vector databases.
+**Athena** is a local-first MCP server and CLI for checking code changes. When a function changes, it finds affected callers across 14 languages, selects relevant tests, and checks changes with your existing toolchains. The repair workflow rejects test-weakening edits and rolls back applied changes if verification fails. Local analysis requires no upload or vector database; hosted repair providers are optional.
 
 - **Stop agents from cheating tests:** AST-level assertion guards reject deleted asserts, deleted 0-assert smoke tests, dropped `unittest` `self.assert*` calls, and injected `skip`/`xfail` markers.
 - **Catch every broken caller:** Static AST caller tracing across 14 languages (0 crashes across 160 real `NVIDIA/SkillEvaluator` commits and 120 OpenAI, Microsoft, and Anthropic commits), plus `**kwargs` and YAML/Jinja reference warnings.
@@ -102,7 +102,7 @@ ImportError: cannot import name 'get_price' from 'shop.pricing'
 
 ## Built for AI Coding Agents
 
-Drop Athena into Claude Desktop, Cursor, or Claude Code in 10 seconds with `uvx` (zero cloning, zero API keys):
+Use Athena in Claude Desktop, Cursor, or Claude Code through MCP. The snippet below requires [uv](https://docs.astral.sh/uv/) and starts the server with `uvx`, without cloning this repository or supplying an API key. Replace `/path/to/your/repo` with the absolute path of the Git checkout you want the server to inspect.
 
 ```json
 {
@@ -120,8 +120,8 @@ Drop Athena into Claude Desktop, Cursor, or Claude Code in 10 seconds with `uvx`
 - **Fail-closed safety loop:** Every AI edit is checked for syntax errors and test-assertion weakening, verified against real compilers and tests, and rolled back bit-for-bit if verification fails.
 
 ```bash
-# Auto-generate MCP config for Cursor, Claude Desktop, or VS Code
-athena init-mcp cursor
+# Print Claude Code's setup from inside the repo you want to inspect
+athena init-mcp claude-code --allowed-root .
 
 # Run a strict read-only, workspace-jailed MCP server (zero .athena/ disk writes)
 athena-mcp --toolsets git,graph,analysis,testing,evidence --read-only --allowed-root /path/to/workspace
@@ -178,6 +178,8 @@ uvx athena-mcp --allowed-root /path/to/your/repo
 Run `athena doctor .` to confirm your environment. For local development from source: `git clone https://github.com/aaryanrwt/athena.git && cd athena && pip install -e ".[ast,dev]"`.
 
 ## Quick Start
+
+Run these commands from the root of a Git checkout. In the comparison commands, replace `main` with your project's base branch if it uses a different name. Use `--target HEAD` for committed changes; `WORKING_TREE` includes local uncommitted changes.
 
 ```bash
 # Map the repository and query the code graph
