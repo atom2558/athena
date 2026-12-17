@@ -1554,3 +1554,78 @@ def test_test_selection_paths(path: str, expected: bool) -> None:
     from athena.test_selector import _is_test_file_for_selection
 
     assert _is_test_file_for_selection(path) is expected
+
+
+def test_break_categories_and_opt_in_hard_only_cli(tmp_path, capsys, monkeypatch) -> None:
+    """Keep advisories by default; opt-in filtering preserves hard breaks and evidence."""
+    from athena.cli import main
+
+    monkeypatch.setenv("ATHENA_EVIDENCE_DIR", str(tmp_path / "evidence"))
+    monkeypatch.setenv("ATHENA_ENABLE_LLM", "0")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-b", "main")
+    _git(repo, "config", "user.name", "Tester")
+    _git(repo, "config", "user.email", "tester@example.com")
+    module = repo / "lib.py"
+    baseline = (
+        "def removed():\n    return 1\n\n"
+        "def changed(x):\n    return x\n\n"
+        "def decorated(x):\n    return x\n\n"
+        "def guarded(x):\n    return x\n"
+    )
+    advisory_only = baseline.replace(
+        "def decorated(x):", "@profile\ndef decorated(x):"
+    ).replace(
+        "def guarded(x):\n    return x",
+        "def guarded(x):\n    if not x:\n        raise ValueError('empty')\n    return x",
+    )
+    module.write_text(baseline, encoding="utf-8")
+    _git(repo, "add", "lib.py")
+    _git(repo, "commit", "-m", "initial")
+    _git(repo, "tag", "v1.0.0")
+    module.write_text(advisory_only, encoding="utf-8")
+    _git(repo, "add", "lib.py")
+    gate = ["check", str(repo), "--staged"]
+    assert main(gate) == 1
+    assert "0 potential hard break(s), 2 advisory finding(s)" in capsys.readouterr().out
+    assert main([*gate, "--hard-only"]) == 0
+    assert "advisories ignored by --hard-only" in capsys.readouterr().out
+
+    mixed = advisory_only.replace("def removed():\n    return 1\n\n", "").replace(
+        "def changed(x):\n    return x", "def changed(x, y):\n    return x + y"
+    )
+    module.write_text(mixed, encoding="utf-8")
+    _git(repo, "add", "lib.py")
+    assert main([*gate, "--hard-only"]) == 1
+    assert "removed" in capsys.readouterr().out
+    _git(repo, "commit", "-m", "change the public API and add advisory behavior")
+
+    report = ["breaking-changes", str(repo), "--base", "v1.0.0", "--no-llm"]
+    assert main(report) == 0
+    default = json.loads(capsys.readouterr().out)
+    by_kind = {f["change_kind"]: f["break_category"] for f in default["potential_breaking_changes"]}
+    assert by_kind == {
+        "removed": "hard_call_break",
+        "signature_changed": "hard_call_break",
+        "decorator_changed": "advisory",
+        "exception_raised_added": "advisory",
+    }
+    assert main([*report, "--hard-only"]) == 0
+    filtered = json.loads(capsys.readouterr().out)
+    assert filtered["total_potential_breaking_changes"] == 2
+    assert filtered["potential_breaking_changes"] == [
+        f for f in default["potential_breaking_changes"] if f["break_category"] == "hard_call_break"
+    ]
+    assert all(f["evidence"] for f in filtered["potential_breaking_changes"])
+
+    assert main([*report, "--hard-only", "--format", "sarif"]) == 0
+    sarif = json.loads(capsys.readouterr().out)
+    assert {entry["ruleId"] for entry in sarif["runs"][0]["results"]} == {
+        "athena/removed", "athena/signature_changed"
+    }
+    assert main([*report, "--hard-only", "--detail", "summary"]) == 0
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["counts"]["potential_breaking_changes"] == 2
+    assert main(["report", str(repo), "--base", "v1.0.0", "--html"]) == 0
+    assert "2 potential hard break(s); 2 advisory finding(s)." in capsys.readouterr().out

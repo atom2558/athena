@@ -202,6 +202,12 @@ athena affected-tests . --base main --target HEAD
 athena verify-fix . --base main --target WORKING_TREE
 ```
 
+`athena breaking-changes . --base main --hard-only` excludes decorator and
+newly raised exception advisories. Both kinds remain visible by default and
+are labeled separately in text and HTML reports. Opt in to the same filter
+with `athena check --staged --hard-only` to gate only on remaining potential
+breaks; the default staged gate still requires review of either category.
+
 ## How It Works
 
 ```mermaid

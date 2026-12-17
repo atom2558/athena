@@ -26,6 +26,7 @@ from athena.mcp_server import (
     get_rust_acceleration_status,
     inspect_repository,
     mcp_app,
+    retain_breaking_change_summary,
     run_mcp_server,
     run_mcp_stdio_server,
 )
@@ -253,6 +254,8 @@ def main(argv: list[str] | None = None) -> int:
     p_brk.add_argument("--no-llm", action="store_true", help="Force deterministic AST/diff mode (default)")
     p_brk.add_argument("--model", default=DEFAULT_OLLAMA_MODEL, help="Local Ollama model tag (any installed model)")
 
+    p_brk.add_argument("--hard-only", action="store_true", help="Exclude behavioral and decorator advisories")
+
     # release-notes command
     p_rel = sub.add_parser("release-notes", help="Generate structured, evidence-backed release notes")
     p_rel.add_argument("repo_path", help="Path to local Git repository")
@@ -310,6 +313,8 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Audit-only mode: print breaking changes but exit 0 (override for intentional breaking changes)",
     )
+
+    p_chk.add_argument("--hard-only", action="store_true", help="Do not gate on behavioral or decorator advisories")
 
     # report command
     p_rep = sub.add_parser("report", help="Render a static breaking-change report")
@@ -504,8 +509,17 @@ def main(argv: list[str] | None = None) -> int:
             include_low_confidence=args.include_low_confidence,
             use_llm=_resolve_use_llm(args),
             ollama_model=args.model,
-            detail=args.detail,
+            detail="complete" if args.hard_only else args.detail,
         )
+        if args.hard_only and res.get("status") == "ok":
+            hard_findings = [
+                f for f in res["potential_breaking_changes"]
+                if f.get("break_category") != "advisory"
+            ]
+            res["potential_breaking_changes"] = hard_findings
+            res["total_potential_breaking_changes"] = len(hard_findings)
+            if args.detail == "summary":
+                res = retain_breaking_change_summary(res)
         if args.format == "sarif" and res.get("status") == "ok":
             print(json.dumps(breaking_report_to_sarif(res), indent=2))
         else:
@@ -587,10 +601,16 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(res, indent=2))
             return 2
         findings = res.get("potential_breaking_changes") or []
-        for f in findings:
-            print(f"athena: potential breaking change [{f.get('severity')}] {f.get('file_path')}: {f.get('title')}")
+        hard_findings = [f for f in findings if f.get("break_category") != "advisory"]
+        advisory_count = len(findings) - len(hard_findings)
+        selected = hard_findings if args.hard_only else findings
+        for f in selected:
+            category = "advisory" if f.get("break_category") == "advisory" else "potential breaking change"
+            print(f"athena: {category} [{f.get('severity')}] {f.get('file_path')}: {f.get('title')}")
         if findings:
-            print(f"athena: {len(findings)} potential breaking change(s) in staged changes; review before committing.")
+            suffix = " (advisories ignored by --hard-only)" if args.hard_only else ""
+            print(f"athena: {len(hard_findings)} potential hard break(s), {advisory_count} advisory finding(s){suffix}.")
+        if selected:
             return 0 if args.allow_breaking else 1
         return 0
 

@@ -245,6 +245,7 @@ class PotentialBreakingChangeFinding(BaseModel):
     affected_symbol: str | None = None
     file_path: str
     change_kind: str
+    break_category: Literal["hard_call_break", "advisory"] = "hard_call_break"
     old_signature: str | None = None
     new_signature: str | None = None
     is_public_api_export: bool = False

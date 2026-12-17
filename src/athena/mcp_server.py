@@ -385,6 +385,19 @@ def generate_release_notes(
         )
 
 
+def retain_breaking_change_summary(payload: dict[str, Any]) -> dict[str, Any]:
+    """Retain exactly the findings included in a breaking change report."""
+    cov = payload.get("coverage") or {}
+    return DEFAULT_EVIDENCE_STORE.retain(
+        "breaking_change_report",
+        payload,
+        completeness=resolve_completeness(
+            skipped_files=len(cov.get("skipped_files", []) or []),
+            unresolved_unknowns=int(cov.get("unresolved_dynamic_calls_count", 0) or 0),
+        ),
+    )
+
+
 def detect_potential_breaking_changes(
     repo_path: str,
     base_ref: str = "AUTO",
@@ -418,15 +431,7 @@ def detect_potential_breaking_changes(
         )
         payload = _attach_error_recovery(report.model_dump(mode="json"))
         if detail == "summary" and payload.get("status") == "ok":
-            cov = payload.get("coverage") or {}
-            return DEFAULT_EVIDENCE_STORE.retain(
-                "breaking_change_report",
-                payload,
-                completeness=resolve_completeness(
-                    skipped_files=len(cov.get("skipped_files", []) or []),
-                    unresolved_unknowns=int(cov.get("unresolved_dynamic_calls_count", 0) or 0),
-                ),
-            )
+            return retain_breaking_change_summary(payload)
         return payload
     except Exception as exc:
         return _error_payload(

@@ -3811,6 +3811,11 @@ def run_structural_code_analysis(extraction: RawRangeExtraction) -> StructuralAn
                 affected_symbol=sc.symbol_name,
                 file_path=sc.file_path,
                 change_kind=sc.change_kind,
+                break_category=(
+                    "advisory"
+                    if sc.change_kind in {"exception_raised_added", "decorator_changed"}
+                    else "hard_call_break"
+                ),
                 old_signature=sc.old_signature,
                 new_signature=sc.new_signature,
                 is_public_api_export=sc.is_public_api_export,

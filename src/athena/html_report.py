@@ -131,6 +131,7 @@ def render_html_report(report: dict[str, Any]) -> str:
         if c.get("caller_file")
     }
     high_count = sum(1 for f in findings if str(f.get("severity", "")).lower() == "high")
+    advisory_count = sum(f.get("break_category") == "advisory" for f in findings)
 
     out: list[str] = [
         "<!DOCTYPE html>",
@@ -168,6 +169,7 @@ def render_html_report(report: dict[str, Any]) -> str:
         out.append(blast_svg)
 
     out.append(f"<h2>Potential breaking changes: {len(findings)}</h2>")
+    out.append(f"<p>{len(findings) - advisory_count} potential hard break(s); {advisory_count} advisory finding(s).</p>")
     if not findings:
         out.append('<div class="card"><p>No potential breaking changes detected.</p></div>')
     for f in findings:
@@ -178,6 +180,7 @@ def render_html_report(report: dict[str, Any]) -> str:
         out.append(
             f"<p><strong>{_e(sev)}</strong> severity &middot; {_e(f.get('confidence'))} confidence &middot; "
             f"<code>{_e(f.get('file_path'))}</code> &middot; kind <code>{_e(f.get('change_kind'))}</code>"
+            + (" &middot; advisory" if f.get("break_category") == "advisory" else " &middot; potential hard break")
             + (f" &middot; symbol <code>{_e(f.get('affected_symbol'))}</code>" if f.get("affected_symbol") else "")
             + "</p>"
         )
